@@ -7,33 +7,36 @@
 	"name": "frontclaw",
 	"main": "src/index.ts",
 	"compatibility_date": "2026-05-28",
+	"rules": [
+		{
+			"type": "Text",
+			"globs": ["**/*.css", "**/*.html", "**/*.md"],
+			"fallthrough": true,
+		},
+	],
 	"migrations": [
 		{
-			"new_sqlite_classes": [
-				"MyDurableObject"
-			],
-			"tag": "v1"
-		}
+			"new_sqlite_classes": ["FrontClaw"],
+			"tag": "v1",
+		},
 	],
 	"assets": {
 		// The path to the directory containing the `index.html` file to be served at `/`
-		"directory": "./public"
+		"directory": "./public",
 	},
 	"durable_objects": {
 		"bindings": [
 			{
-				"class_name": "MyDurableObject",
-				"name": "MY_DURABLE_OBJECT"
-			}
-		]
+				"class_name": "FrontClaw",
+				"name": "FRONT_CLAW",
+			},
+		],
 	},
 	"observability": {
-		"enabled": true
+		"enabled": true,
 	},
 	"upload_source_maps": true,
-	"compatibility_flags": [
-		"nodejs_compat"
-	]
+	"compatibility_flags": ["nodejs_compat"],
 	/**
 	 * Smart Placement
 	 * https://developers.cloudflare.com/workers/configuration/smart-placement/#smart-placement

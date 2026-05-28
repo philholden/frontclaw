@@ -1,0 +1,25 @@
+<?marker for="style-layout-overrides">
+<?marker for="style-chat-overrides">
+<?marker for="style-chat-color-overrides">
+<?marker for="style-prompt-box-overrides">
+
+<div class="layout">
+	<?marker for="before-chat">
+	<div class="chat">
+		<?marker for="append-message">
+		<div class="message message-user" data-client-id="1"></div>
+		<div class="message message-agent"></div>
+	</div>
+	<?marker for="after-chat">
+    <?start for="prompt-box">
+        <div class="prompt">
+            <form method="post" action="CHAT_ID/prompt" target="hidden-submit-frame">
+                <input hidden name="clientId" value="CLIENT_ID" />
+                <textarea name="prompt"></textarea>
+                <button type="submit">Send</button>
+            </form>
+        </div>
+	<?end>
+</div>
+
+<iframe name="hidden-submit-frame" hidden></iframe>
