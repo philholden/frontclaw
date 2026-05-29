@@ -16,6 +16,77 @@
 		border-color 0.3s ease;
 }
 
+/* Typography defaults for generated content */
+.layout :where(h1, h2, h3, h4, h5, h6) {
+	margin: 1.1em 0 0.45em;
+	color: var(--text-main);
+	font-weight: 750;
+	line-height: 1.16;
+	letter-spacing: 0;
+}
+
+.layout :where(h1) {
+	font-size: 2rem;
+}
+
+.layout :where(h2) {
+	font-size: 1.55rem;
+}
+
+.layout :where(h3) {
+	font-size: 1.25rem;
+}
+
+.layout :where(h4, h5, h6) {
+	font-size: 1.05rem;
+}
+
+.layout :where(p) {
+	margin: 0.7em 0;
+	line-height: 1.65;
+}
+
+.layout :where(ul, ol) {
+	margin: 0.65em 0 0.95em;
+	padding-left: 1.6em;
+}
+
+.layout :where(li) {
+	margin: 0.35em 0;
+	padding-left: 0.25em;
+	line-height: 1.55;
+}
+
+.layout :where(li > ul, li > ol) {
+	margin: 0.4em 0 0.6em;
+	padding-left: 1.35em;
+}
+
+.layout :where(li > p) {
+	margin: 0.35em 0;
+}
+
+.layout :where(:first-child) {
+	margin-top: 0;
+}
+
+.layout :where(:last-child) {
+	margin-bottom: 0;
+}
+
+.layout :where(blockquote) {
+	margin: 0.9em 0;
+	padding-left: 1em;
+	border-left: 3px solid var(--agent-border);
+	color: var(--text-muted);
+}
+
+.layout :where(hr) {
+	margin: 1.1em 0;
+	border: 0;
+	border-top: 1px solid var(--agent-border);
+}
+
 /* Chat Messages Container */
 .chat {
 	padding: 24px;
