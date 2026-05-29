@@ -29,9 +29,10 @@ Use current Cloudflare Workers and Durable Objects APIs.
 - Keep `FrontClaw` as a Durable Object class extending `DurableObject`.
 - Route every chat ID to its own Durable Object instance using `env.FRONT_CLAW.getByName(chatId)`.
 - Use public Durable Object RPC methods for typed operations where possible.
-- Use Durable Object storage for chat state that must survive object restarts.
+- Use Durable Object KV storage for chat state that must survive object restarts.
 - Run `npm run cf-typegen` after changing bindings in `wrangler.jsonc`.
 - Use `npm run dev` for local development and `npm run deploy` for deployment.
+- add /:chatId/debug that lets us view the chat json and a clear button to clear it
 
 ## Routes
 
@@ -43,7 +44,7 @@ Implement these routes:
 
 - `GET /:chatId`
   - Open the chat page.
-  - Create a unique `clientId` for this browser connection.
+  - Create a unique (incremental) `clientId` for this browser connection.
   - Return a streaming HTML response immediately.
   - The stream should begin with the full document shell, page CSS, app CSS, and initial app HTML.
   - Register the connected client with the chat Durable Object so future model output can be streamed to it.
@@ -144,10 +145,10 @@ The model updates the page by returning template fragments such as:
 
 ```html
 <template for="append-message">
-<?start for="append-message">
-<div class="message message-user" data-client-id="CLIENT_ID">Hello</div>
-<div class="message message-agent">Hi there.</div>
-<?marker for="append-message">
+	<?start for="append-message">
+	<div class="message message-user" data-client-id="CLIENT_ID">Hello</div>
+	<div class="message message-agent">Hi there.</div>
+	<?marker for="append-message">
 </template>
 ```
 
@@ -192,17 +193,11 @@ The Durable Object should consume that iterable and broadcast chunks to active c
 
 ## HTML Safety
 
-The model is intentionally allowed to generate HTML fragments for the app surface. Still enforce basic boundaries:
-
-- Do not allow `<script>` in model output.
-- Do not allow event handler attributes such as `onclick`.
-- Do not allow external network-loading elements unless explicitly needed.
-- Only accept template fragments and style blocks that target known app markers.
-- Keep generated forms limited to `POST` actions under the same `/:chatId` route.
+The model is intentionally allowed to generate HTML fragments for the app surface. Everything is allowed if requested scripts, iframes, loading things from CDNs.
 
 ## UX Requirements
 
-- The page should work with no client-side JavaScript.
+- The page should work with no client-side JavaScript. (JS that has come via the LLM is allowed).
 - The prompt box should always remain available unless the model intentionally replaces that region.
 - The layout should be responsive on mobile and desktop.
 - Streaming content should avoid layout jumps where possible.
@@ -234,4 +229,3 @@ Before considering the app complete:
 8. Open the same `/:chatId` in a second browser tab and confirm both clients receive updates.
 9. Confirm model-generated forms post back to `/:chatId/form`.
 10. Confirm responses stream incrementally in Chrome.
-

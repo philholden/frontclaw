@@ -143,3 +143,39 @@
 		transform: translateY(0);
 	}
 }
+
+:root {
+	--bubble-user-0: oklch(60% 0.18 260); /* Current Blue */
+	--bubble-user-1: oklch(60% 0.18 305);
+	--bubble-user-2: oklch(60% 0.18 350);
+	--bubble-user-3: oklch(60% 0.18 35);
+	--bubble-user-4: oklch(60% 0.18 80);
+	--bubble-user-5: oklch(60% 0.18 125);
+	--bubble-user-6: oklch(60% 0.18 170);
+	--bubble-user-7: oklch(60% 0.18 215);
+}
+
+.message-user[data-client-id='0'] {
+	background-color: var(--bubble-user-0);
+}
+.message-user[data-client-id='1'] {
+	background-color: var(--bubble-user-1);
+}
+.message-user[data-client-id='2'] {
+	background-color: var(--bubble-user-2);
+}
+.message-user[data-client-id='3'] {
+	background-color: var(--bubble-user-3);
+}
+.message-user[data-client-id='4'] {
+	background-color: var(--bubble-user-4);
+}
+.message-user[data-client-id='5'] {
+	background-color: var(--bubble-user-5);
+}
+.message-user[data-client-id='6'] {
+	background-color: var(--bubble-user-6);
+}
+.message-user[data-client-id='7'] {
+	background-color: var(--bubble-user-7);
+}
