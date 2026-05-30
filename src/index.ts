@@ -638,6 +638,12 @@ async function* streamCloudflareGatewayResponse(env: AppEnv, messages: LlmMessag
 	});
 
 	if (!response.ok || !response.body) {
+		console.warn('Cloudflare Gateway did not return a stream', {
+			model,
+			status: response.status,
+			statusText: response.statusText,
+			body: await response.text().catch(() => ''),
+		});
 		yield fallbackTemplate(lastUserMessage(messages));
 		return;
 	}
@@ -683,7 +689,7 @@ async function* streamWorkersAiResponse(env: AppEnv, messages: LlmMessage[]): As
 }
 
 async function* streamGeminiResponse(env: AppEnv, messages: LlmMessage[]): AsyncIterable<string> {
-	const model = env.GEMINI_MODEL || 'gemini-3-flash';
+	const model = env.GEMINI_MODEL || 'gemini-3-flash-preview';
 	const response = await fetch(
 		`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(
 			env.GEMINI_API_KEY || '',
@@ -707,6 +713,12 @@ async function* streamGeminiResponse(env: AppEnv, messages: LlmMessage[]): Async
 	);
 
 	if (!response.ok || !response.body) {
+		console.warn('Gemini direct did not return a stream', {
+			model,
+			status: response.status,
+			statusText: response.statusText,
+			body: await response.text().catch(() => ''),
+		});
 		yield fallbackTemplate(lastUserMessage(messages));
 		return;
 	}
@@ -798,7 +810,7 @@ function fallbackTemplate(prompt: string): string {
 	return `<template for="append-message">
 	<?start name="append-message">
 		<div class="message message-user" data-client-id="${escapeAttribute(clientId)}">${escapeHtml(text)}</div>
-		<div class="message message-agent">I received your message. Configure GEMINI_API_KEY to stream model responses.</div>
+		<div class="message message-agent">I received your message, but the configured model provider did not return a stream. Check the Cloudflare Gateway, Workers AI, or Gemini direct settings.</div>
 	<?marker name="append-message">
 </template>`;
 }

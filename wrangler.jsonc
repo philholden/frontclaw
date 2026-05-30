@@ -7,6 +7,10 @@
 	"name": "frontclaw",
 	"main": "src/index.ts",
 	"compatibility_date": "2026-05-28",
+	"vars": {
+		//	"MODEL_PROVIDER": "gemini-direct",
+		//	"GEMINI_MODEL": "gemini-3.5-flash",
+	},
 	"rules": [
 		{
 			"type": "Text",

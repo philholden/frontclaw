@@ -7,6 +7,7 @@ FrontClaw is a Cloudflare Workers chat app that streams HTML template fragments 
 ```sh
 npm run dev
 npm run dev:secure
+npm run dev:tunnel
 npm run deploy
 npm run cf-typegen
 ```
@@ -14,6 +15,8 @@ npm run cf-typegen
 Run `npm run cf-typegen` after changing bindings in `wrangler.jsonc`.
 
 `npm run dev:secure` loads Cloudflare credentials from macOS Keychain, writes them to a temporary dotenv file outside the project, and runs `wrangler dev --local --env-file <temp-file>`. The temp file is removed when Wrangler exits. This keeps secrets out of the repo while still making them available to the Worker runtime as `env.*` values.
+
+`npm run dev:tunnel` uses the same secure temp env flow and starts Wrangler with `--tunnel` for a temporary public preview URL.
 
 ## AI Provider Order
 
@@ -119,7 +122,7 @@ GEMINI_API_KEY=...
 Optional:
 
 ```txt
-GEMINI_MODEL=gemini-3-flash
+GEMINI_MODEL=gemini-3.5-flash
 ```
 
 Use Wrangler secrets for API keys:

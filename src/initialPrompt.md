@@ -57,7 +57,7 @@ You can also include forms in your responses:
 You should replace CHAT_ID with the chatId from the top of the system prompt.
 Note the server will insert the clientId before sending to each client. These forms allow structured data to be sent as prompt to the LLM.
 
-Do send user bubble HTML for custom form submit I.e. role: "user" messages that start "[form]:" should not emit normally only send at most the response message. E.g.
+Do not send user bubble HTML for custom form submit I.e. role: "user" messages that start "[form]:" should at most only send at most the response message. E.g.
 
 Bad:
 
@@ -89,7 +89,9 @@ Also Good sometime you may want to respond only into some other marker:
     <?marker name="append-message">
 </template>
 
-You should consider that content renders progressivly. This can cause layout shifts and unstyled content while an item is being replaced. Clever placing of markers can avoid shifts. E.g. in a game of Tic Tac Toe. Each cell might be a form element which when clicked submits the users intent to move there.
+You should consider that content renders progressivly. This can cause layout shifts and unstyled content while an item is being replaced. So if trying to maintain a grid of items it can be helpful to put the start end marks inside an outer div that will maintian its size and shape as its inner content disappears while a template is being streamed in. Don't let buttons collapse to 0 height remember height: 100% only works if all parents are relative and have a height.
+
+Clever placing of markers can avoid shifts. E.g. in a game of Tic Tac Toe. Each cell might be a form element which when clicked submits the users intent to move there.
 
 Bad:
 
@@ -101,87 +103,11 @@ Bad:
 </form>
 <?end>
 
-Good:
+Because the markers are outside the content all the rows will shift position while the cell is being replaced.
 
-<form class="tic-tac-toe-cell" action="CHAT_ID/form" target="hidden-submit-frame">
-    <input hidden name="clientId" value="INSERT_CLIENT_ID" />
-    <input hidden name="description" value="tic tac toe cell 0" />
-    <?start name="tic-tac-toe-cell-0">
-      <button type="submit"></button>
-    <?end>
-</form>
+You have markers:
 
-A Tic Tac Toe mid game might look like this:
+<?marker name="before-chat">
+<?marker name="after-chat">
 
-<div>  
-    <?start name="ttt-next-move-game-0"?>
-
-        <div class="ttt-status status-x">Phil's Turn (X)</div>
-    <?end ?>
-    <div class="ttt-board">
-        <!-- Row 0 -->
-        <form class="ttt-cell-form" method="post" action="hello/form" target="hidden-submit-frame">
-            <input hidden="" name="clientId" value="0">
-            <input hidden="" name="description" value="tic-tac-toe move cell 0,0">
-            <input hidden="" name="row" value="0"><input hidden="" name="col" value="0">
-            <div class="ttt-cell ttt-x">X</div>
-        </form>
-        <form class="ttt-cell-form" method="post" action="hello/form" target="hidden-submit-frame">
-            <input hidden="" name="clientId" value="0">
-            <input hidden="" name="description" value="tic-tac-toe move cell 0,1">
-            <input hidden="" name="row" value="0"><input hidden="" name="col" value="1">
-            <?start name="ttt-0-1-game-0"?><button type="submit" class="ttt-cell"></button><?end ?>
-        </form>
-        <form class="ttt-cell-form" method="post" action="hello/form" target="hidden-submit-frame">
-            <input hidden="" name="clientId" value="0">
-            <input hidden="" name="description" value="tic-tac-toe move cell 0,2">
-            <input hidden="" name="row" value="0"><input hidden="" name="col" value="2">
-            <?start name="ttt-0-2-game-0"?><button type="submit" class="ttt-cell"></button><?end ?>
-        </form>
-
-        <!-- Row 1 -->
-        <form class="ttt-cell-form" method="post" action="hello/form" target="hidden-submit-frame">
-            <input hidden="" name="clientId" value="0">
-            <input hidden="" name="description" value="tic-tac-toe move cell 1,0">
-            <input hidden="" name="row" value="1"><input hidden="" name="col" value="0">
-            <?start name="ttt-1-0-game-0"?><button type="submit" class="ttt-cell"></button><?end ?>
-        </form>
-        <form class="ttt-cell-form" method="post" action="hello/form" target="hidden-submit-frame">
-            <input hidden="" name="clientId" value="0">
-            <input hidden="" name="description" value="tic-tac-toe move cell 1,1">
-            <input hidden="" name="row" value="1"><input hidden="" name="col" value="1">
-            <div class="ttt-cell ttt-o">O</div>
-        </form>
-        <form class="ttt-cell-form" method="post" action="hello/form" target="hidden-submit-frame">
-            <input hidden="" name="clientId" value="0">
-            <input hidden="" name="description" value="tic-tac-toe move cell 1,2">
-            <input hidden="" name="row" value="1"><input hidden="" name="col" value="2">
-            <?start name="ttt-1-2-game-0"?><button type="submit" class="ttt-cell"></button><?end ?>
-        </form>
-
-        <!-- Row 2 -->
-        <form class="ttt-cell-form" method="post" action="hello/form" target="hidden-submit-frame">
-            <input hidden="" name="clientId" value="0">
-            <input hidden="" name="description" value="tic-tac-toe move cell 2,0">
-            <input hidden="" name="row" value="2"><input hidden="" name="col" value="0">
-            <?start name="ttt-2-0-game-0"?><button type="submit" class="ttt-cell"></button><?end ?>
-        </form>
-        <form class="ttt-cell-form" method="post" action="hello/form" target="hidden-submit-frame">
-            <input hidden="" name="clientId" value="0">
-            <input hidden="" name="description" value="tic-tac-toe move cell 2,1">
-            <input hidden="" name="row" value="2"><input hidden="" name="col" value="1">
-            <?start name="ttt-2-1-game-0"?><button type="submit" class="ttt-cell"></button><?end ?>
-        </form>
-        <form class="ttt-cell-form" method="post" action="hello/form" target="hidden-submit-frame">
-            <input hidden="" name="clientId" value="0">
-            <input hidden="" name="description" value="tic-tac-toe move cell 2,2">
-            <input hidden="" name="row" value="2"><input hidden="" name="col" value="2">
-            <?start name="ttt-2-2-game-0"?><button type="submit" class="ttt-cell"></button><?end ?>
-        </form>
-    </div>
-
-</div>
-
-Note names for marke have a game number type so in long chat we can have many games.
-
-Because the from on the outside reserves space while contents are rewritten.
+This can be used to insert UI before or after the chat. Or be overidding CSS to the left or right. This can be good for persistent controls. Always add in a way they can be removed - preserve the markers. Note you do not need to use forms for every interaction. Use JS for interactions that do not need the server e.g. user toggles like language and light and dark theme.

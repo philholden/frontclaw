@@ -6,6 +6,7 @@
 		"deploy": "wrangler deploy",
 		"dev": "wrangler dev",
 		"dev:secure": "bash scripts/dev-secure.sh",
+		"dev:tunnel": "bash scripts/dev-secure.sh --tunnel",
 		"start": "wrangler dev",
 		"cf-typegen": "wrangler types"
 	},
