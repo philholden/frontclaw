@@ -137,6 +137,7 @@ npx wrangler secret put GEMINI_API_KEY
 GET  /              redirects to a new chat
 GET  /:chatId       opens a streaming chat page
 GET  /:chatId/debug shows chat debug JSON and clear controls
+GET  /:chatId/replay replays stored chat fragments; use ?delay=1000 for milliseconds between blocks
 POST /:chatId/prompt submits prompt box input
 POST /:chatId/form   submits model-generated forms
 POST /:chatId/debug/clear clears the chat Durable Object storage

@@ -39,6 +39,11 @@ type DebugState = {
 	updatedAt: string;
 };
 
+type ReplayBlock = {
+	clientId: string;
+	html: string;
+};
+
 type ClientConnection = {
 	clientId: string;
 	outputBuffer: string;
@@ -405,6 +410,11 @@ export default {
 			return renderDebugPage(url, debugState);
 		}
 
+		if (request.method === 'GET' && route.kind === 'replay') {
+			const messages = await env.FRONT_CLAW.getByName(route.chatId).getHistory(1000);
+			return renderReplayPage(route.chatId, messages, parseReplayDelay(url.searchParams.get('delay')), request.signal);
+		}
+
 		if (request.method === 'POST' && route.kind === 'prompt') {
 			const form = await request.formData();
 			const clientId = getFormString(form, 'clientId');
@@ -443,6 +453,7 @@ function parseRoute(
 	| { kind: 'chat'; chatId: string }
 	| { kind: 'debug'; chatId: string }
 	| { kind: 'debugClear'; chatId: string }
+	| { kind: 'replay'; chatId: string }
 	| { kind: 'prompt'; chatId: string }
 	| { kind: 'form'; chatId: string }
 	| { kind: 'unknown' } {
@@ -458,6 +469,10 @@ function parseRoute(
 
 	if (parts.length === 2 && isSafeId(parts[0]) && parts[1] === 'debug') {
 		return { kind: 'debug', chatId: parts[0] };
+	}
+
+	if (parts.length === 2 && isSafeId(parts[0]) && parts[1] === 'replay') {
+		return { kind: 'replay', chatId: parts[0] };
 	}
 
 	if (parts.length === 3 && isSafeId(parts[0]) && parts[1] === 'debug' && parts[2] === 'clear') {
@@ -498,9 +513,144 @@ function formDataToRecord(form: FormData): Record<string, string> {
 	return record;
 }
 
+function renderReplayPage(chatId: string, messages: ChatMessage[], delayMs: number, signal: AbortSignal): Response {
+	const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+	const writer = writable.getWriter();
+	const blocks = replayBlocks(messages);
+
+	void (async () => {
+		try {
+			await writer.write(encoder.encode(renderReplayShellStart(chatId)));
+
+			for (let index = 0; index < blocks.length; index++) {
+				if (signal.aborted) {
+					break;
+				}
+
+				await writer.write(encoder.encode(injectReplayClientId(blocks[index].html, blocks[index].clientId)));
+
+				if (index < blocks.length - 1 && delayMs > 0) {
+					await sleep(delayMs, signal);
+				}
+			}
+
+			if (!signal.aborted) {
+				await writer.write(encoder.encode('\n\t</body>\n</html>'));
+			}
+		} catch {
+			// The viewer may close the replay stream before it completes.
+		} finally {
+			await writer.close().catch(() => undefined);
+		}
+	})();
+
+	return new Response(readable, { headers: streamHeaders });
+}
+
+function renderReplayShellStart(chatId: string): string {
+	const body = injectReplayPageIds(appHtml, chatId, 'replay');
+
+	return `<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>FrontClaw Replay ${escapeHtml(chatId)}</title>
+		<style>${pageStyles}</style>
+		<style>${appStyles}</style>
+	</head>
+	<body>
+		${body}
+		<script>
+			const scrollToReplayBottom = () => requestAnimationFrame(() => {
+				document.documentElement.scrollTo({
+					top: document.documentElement.scrollHeight,
+					behavior: 'smooth'
+				});
+			});
+
+			new MutationObserver(scrollToReplayBottom).observe(document.body, {
+				childList: true,
+				subtree: true
+			});
+
+			scrollToReplayBottom();
+		</script>
+`;
+}
+
+function replayBlocks(messages: ChatMessage[]): ReplayBlock[] {
+	return messages
+		.filter((message) => message.role === 'assistant')
+		.flatMap((message) => {
+			return splitReplayMessage(message.content).map((html) => ({
+				clientId: message.clientId,
+				html,
+			}));
+		});
+}
+
+function splitReplayMessage(html: string): string[] {
+	const agentStart = indexOfClassedElement(html, 'message-agent');
+
+	if (agentStart <= 0 || indexOfClassedElement(html.slice(0, agentStart), 'message-user') === -1) {
+		return [html];
+	}
+
+	return [`${html.slice(0, agentStart)}\n\t<?marker name="append-message">\n</template>`, `<template for="append-message">\n${html.slice(agentStart)}`];
+}
+
+function indexOfClassedElement(html: string, className: string): number {
+	const pattern = new RegExp(`<[^>]*\\bclass\\s*=\\s*["'][^"']*\\b${escapeRegExp(className)}\\b`, 'i');
+	const match = pattern.exec(html);
+	return match?.index ?? -1;
+}
+
+function parseReplayDelay(value: string | null): number {
+	if (!value) {
+		return 1000;
+	}
+
+	const parsed = Number.parseInt(value, 10);
+
+	if (!Number.isFinite(parsed)) {
+		return 1000;
+	}
+
+	return Math.min(Math.max(parsed, 0), 60000);
+}
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+	return new Promise((resolve) => {
+		if (signal.aborted) {
+			resolve();
+			return;
+		}
+
+		const timeout = setTimeout(resolve, ms);
+		signal.addEventListener(
+			'abort',
+			() => {
+				clearTimeout(timeout);
+				resolve();
+			},
+			{ once: true },
+		);
+	});
+}
+
+function injectReplayPageIds(html: string, chatId: string, clientId: string): string {
+	return html.replaceAll('CHAT_ID', escapeAttribute(chatId)).replaceAll('CLIENT_ID', escapeAttribute(clientId));
+}
+
+function injectReplayClientId(html: string, clientId: string): string {
+	return html.replaceAll('INSERT_CLIENT_ID', escapeAttribute(clientId));
+}
+
 function renderDebugPage(url: URL, state: DebugState): Response {
 	const json = JSON.stringify(state, null, 2);
 	const chatHref = new URL(`/${state.objectId}`, url.origin).toString();
+	const replayHref = new URL(`/${state.objectId}/replay`, url.origin).toString();
 	const clearAction = `/${state.objectId}/debug/clear`;
 
 	return new Response(
@@ -575,6 +725,7 @@ function renderDebugPage(url: URL, state: DebugState): Response {
 			<h1>Debug: ${escapeHtml(state.objectId)}</h1>
 			<div class="actions">
 				<a href="${escapeAttribute(chatHref)}">Open chat</a>
+				<a href="${escapeAttribute(replayHref)}">Replay</a>
 				<form method="post" action="${escapeAttribute(clearAction)}">
 					<button type="submit">Clear chat</button>
 				</form>
