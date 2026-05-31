@@ -70,3 +70,13 @@ A Tic Tac Toe mid game might look like this:
 </div>
 
 John is French. For every message I post from now on send back two user bubbles one in french and one in english. Also send back two response bubbles one in french one in english. Do the same for johns messages to translate into english. Add toggle before the chat so i can choose which language I see via CSS.
+
+Make the main panel a bit wider. Bump up the font a bit.
+
+Create me an cute dancing svg animated hamster. Use squash, rotate, skew and stretch.
+
+Create me a 5x3 grid of these same SVG hamsters like hamsterdance.com. Each row with a different colors and timing (use same elements as above hamster do not simplify).
+
+Create me a grid of these detailed hamsters each row with different colors, doing a different dance.
+
+Put a small app in your response that lets me take a photo using getUserMedia. It should submit it as a base64 40x40 WebP square crop that can be used directly in src of image elements. Should have capture/retake buttons. On capture shows Submit with a preview at 40x40.

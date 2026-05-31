@@ -311,12 +311,7 @@ export class FrontClaw extends DurableObject<AppEnv> {
 	private addLlmMessage(role: LlmRole, content: string): void {
 		const createdAt = Date.now();
 
-		this.ctx.storage.sql.exec(
-			'INSERT INTO llm_messages (role, content, created_at) VALUES (?, ?, ?)',
-			role,
-			content,
-			createdAt,
-		);
+		this.ctx.storage.sql.exec('INSERT INTO llm_messages (role, content, created_at) VALUES (?, ?, ?)', role, content, createdAt);
 		this.setMetadata('llmUpdatedAt', new Date(createdAt).toISOString());
 	}
 
@@ -556,6 +551,7 @@ function renderReplayShellStart(chatId: string): string {
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<title>FrontClaw Replay ${escapeHtml(chatId)}</title>
+		<script src="https://unpkg.com/template-for-polyfill"></script>
 		<style>${pageStyles}</style>
 		<style>${appStyles}</style>
 	</head>
@@ -597,7 +593,10 @@ function splitReplayMessage(html: string): string[] {
 		return [html];
 	}
 
-	return [`${html.slice(0, agentStart)}\n\t<?marker name="append-message">\n</template>`, `<template for="append-message">\n${html.slice(agentStart)}`];
+	return [
+		`${html.slice(0, agentStart)}\n\t<?marker name="append-message">\n</template>`,
+		`<template for="append-message">\n${html.slice(agentStart)}`,
+	];
 }
 
 function indexOfClassedElement(html: string, className: string): number {
@@ -773,12 +772,11 @@ async function* streamModelResponse(env: AppEnv, messages: LlmMessage[]): AsyncI
 async function* streamCloudflareGatewayResponse(env: AppEnv, messages: LlmMessage[]): AsyncIterable<string> {
 	const gatewayId = env.CLOUDFLARE_AI_GATEWAY_ID || 'default';
 	const model = env.CLOUDFLARE_AI_GATEWAY_MODEL || 'google/gemini-3-flash';
-	const url = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID || '')}/ai/v1/chat/completions`;
+	const url = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID || '')}/ai/run`;
 	const response = await fetch(url, {
 		body: JSON.stringify({
-			messages,
+			input: cloudflareRunInputFromMessages(messages),
 			model,
-			stream: true,
 		}),
 		headers: {
 			Authorization: `Bearer ${env.CLOUDFLARE_API_TOKEN || ''}`,
@@ -799,7 +797,14 @@ async function* streamCloudflareGatewayResponse(env: AppEnv, messages: LlmMessag
 		return;
 	}
 
-	yield* parseSseTextStream(response.body);
+	const contentType = response.headers.get('Content-Type') || '';
+
+	if (contentType.includes('text/event-stream')) {
+		yield* parseSseTextStream(response.body);
+		return;
+	}
+
+	yield extractTextFromPayload(await response.json().catch(() => undefined)) || fallbackTemplate(lastUserMessage(messages));
 }
 
 async function* streamWorkersAiResponse(env: AppEnv, messages: LlmMessage[]): AsyncIterable<string> {
@@ -895,6 +900,21 @@ function formatFormPrompt(fields: Record<string, string>): string {
 	return `[form]:${new URLSearchParams(fields).toString()}`;
 }
 
+function cloudflareRunInputFromMessages(messages: LlmMessage[]): {
+	contents: Array<{ parts: Array<{ text: string }>; role: 'model' | 'user' }>;
+} {
+	return {
+		contents: messages.map((message) => ({
+			parts: [
+				{
+					text: message.role === 'system' ? `system: ${message.content}` : message.content,
+				},
+			],
+			role: message.role === 'assistant' ? 'model' : 'user',
+		})),
+	};
+}
+
 async function* parseSseTextStream(stream: ReadableStream): AsyncIterable<string> {
 	const reader = stream.pipeThrough(new TextDecoderStream()).getReader();
 	let buffer = '';
@@ -943,14 +963,14 @@ function extractTextFromPayload(payload: unknown): string {
 		candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
 		choices?: Array<{ delta?: { content?: string }; message?: { content?: string }; text?: string }>;
 		response?: string;
-		result?: { response?: string };
+		result?: unknown;
 	};
 
 	return (
 		data.choices?.map((choice) => choice.delta?.content || choice.message?.content || choice.text || '').join('') ||
 		data.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('') ||
 		data.response ||
-		data.result?.response ||
+		extractTextFromPayload(data.result) ||
 		''
 	);
 }
@@ -977,12 +997,8 @@ function splitPrompt(prompt: string): { clientId: string; text: string } {
 }
 
 function sanitizeModelOutput(output: string): string {
-	return output
-		.replace(/<script\b[\s\S]*?<\/script>/gi, '')
-		.replace(/\s+on[a-z]+\s*=\s*"[^"]*"/gi, '')
-		.replace(/\s+on[a-z]+\s*=\s*'[^']*'/gi, '')
-		.replace(/\s+on[a-z]+\s*=\s*[^\s>]+/gi, '')
-		.replace(/\s+(src|href)\s*=\s*["']https?:\/\/[^"']*["']/gi, '');
+	// Do not sanitize content within <template> elements, as it may contain HTML that needs to be rendered as-is.
+	return output;
 }
 
 function normalizeModelOutput(output: string, clientId: string): string {

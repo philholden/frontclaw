@@ -1,7 +1,7 @@
 /* Main Layout - Styled directly as the central card now */
 .layout {
 	width: 100%;
-	max-width: 600px;
+	max-width: 800px;
 	background-color: var(--card-bg);
 	border-radius: 16px;
 	box-shadow:
@@ -97,7 +97,7 @@
 
 /* Message Bubbles Base Style */
 .message {
-	max-width: 75%;
+	max-width: 80%;
 	padding: 12px 16px;
 	border-radius: 18px;
 	font-size: 15px;
@@ -143,22 +143,25 @@
 .prompt form {
 	display: flex;
 	gap: 12px;
-	align-items: flex-end;
+	align-items: flex-start;
+	overflow: hidden;
 }
 
 .prompt textarea {
-	flex-grow: 1;
+	display: block;
+	width: 100%;
 	background-color: var(--input-bg);
-	border: 1px solid var(--input-border);
+	border: none;
+	field-sizing: content;
 	border-radius: 12px;
 	padding: 12px 16px;
 	color: var(--text-main);
 	font-size: 15px;
 	font-family: inherit;
 	resize: none;
-	height: 48px;
 	max-height: 120px;
 	outline: none;
+	line-height: 1.65;
 	transition:
 		border-color 0.2s,
 		box-shadow 0.2s,
@@ -166,15 +169,29 @@
 		color 0.3s ease;
 }
 
+.textarea-shell {
+	flex-grow: 1;
+	border: 1px solid var(--input-border);
+	border-radius: 12px;
+	border: 1px solid #cbd5e1;
+	overflow: hidden;
+	background: white;
+}
+
+.textarea-shell:focus-within {
+	border-color: #3b82f6;
+	/* box-shadow: 0 0 0 3px var(--input-focus-shadow); */
+}
+
 .prompt textarea::placeholder {
 	color: var(--input-placeholder);
 }
 
 /* Interactive states on focus */
-.prompt textarea:focus {
+/* .prompt textarea:focus {
 	border-color: #3b82f6;
 	box-shadow: 0 0 0 3px var(--input-focus-shadow);
-}
+} */
 
 /* Submit Button styling */
 .prompt button[type='submit'] {

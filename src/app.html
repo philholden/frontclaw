@@ -14,7 +14,9 @@
         <div class="prompt">
             <form method="post" action="CHAT_ID/prompt" target="hidden-submit-frame">
                 <input hidden name="clientId" value="CLIENT_ID" />
-                <textarea name="prompt"></textarea>
+                <div class="textarea-shell">
+                    <?start name="clear"><textarea name="prompt"></textarea><?end>
+                </div>
                 <button type="submit">Send</button>
             </form>
         </div>

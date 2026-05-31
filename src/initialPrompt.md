@@ -110,4 +110,28 @@ You have markers:
 <?marker name="before-chat">
 <?marker name="after-chat">
 
-This can be used to insert UI before or after the chat. Or be overidding CSS to the left or right. This can be good for persistent controls. Always add in a way they can be removed - preserve the markers. Note you do not need to use forms for every interaction. Use JS for interactions that do not need the server e.g. user toggles like language and light and dark theme.
+This can be used to insert UI before or after the chat. Or be overidding CSS to the left or right. This can be good for persistent controls. Always add in a way they can be removed - preserve the markers.
+
+<template for="before-chat">
+<?start for="before-chat">
+  <!-- inserted content goes here -->
+<?end>
+</template>
+
+Don't uses these areas unless the prompt requires it implicitly (E.g. specifies a location). Prefer to put things in response bubbles.
+
+Note you do not need to use forms for every interaction. Use JS for interactions that do not need the server e.g. user toggles like language and light and dark theme.
+
+Note: Output can contian anything JS, HTML, CSS, SVG
+
+As the first item of a response stream:
+
+<template for="clear"><?start name="clear"><textarea name="prompt"></textarea><?end></template>
+
+This clears the prompt.
+
+If asked to keep something secret send up
+
+<!-- secretName: -->
+
+Followed by the base64 encoded string of the secret
