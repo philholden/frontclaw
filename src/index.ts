@@ -44,6 +44,12 @@ type ReplayBlock = {
 	html: string;
 };
 
+type ReplayConnection = {
+	blocks: ReplayBlock[];
+	nextIndex: number;
+	writer: WritableStreamDefaultWriter<Uint8Array>;
+};
+
 type ClientConnection = {
 	clientId: string;
 	outputBuffer: string;
@@ -60,6 +66,7 @@ const streamHeaders = {
 
 export class FrontClaw extends DurableObject<AppEnv> {
 	private clients = new Map<string, ClientConnection>();
+	private replays = new Map<string, ReplayConnection>();
 
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env);
@@ -69,31 +76,61 @@ export class FrontClaw extends DurableObject<AppEnv> {
 	async fetch(request: Request): Promise<Response> {
 		const url = new URL(request.url);
 
-		if (request.method !== 'GET' || url.pathname !== '/connect') {
+		if (request.method !== 'GET') {
 			return new Response('Not found', { status: 404 });
 		}
 
-		const chatId = url.searchParams.get('chatId');
-		const clientId = url.searchParams.get('clientId');
+		if (url.pathname === '/connect') {
+			const chatId = url.searchParams.get('chatId');
+			const clientId = url.searchParams.get('clientId');
 
-		if (!chatId || !clientId) {
-			return new Response('Missing chatId or clientId', { status: 400 });
+			if (!chatId || !clientId) {
+				return new Response('Missing chatId or clientId', { status: 400 });
+			}
+
+			const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+			const writer = writable.getWriter();
+			this.clients.set(clientId, { clientId, outputBuffer: '', writer });
+
+			void this.writeInitialPage(writer, chatId, clientId).catch(() => {
+				this.clients.delete(clientId);
+			});
+
+			request.signal.addEventListener('abort', () => {
+				this.clients.delete(clientId);
+				void writer.close().catch(() => undefined);
+			});
+
+			return new Response(readable, { headers: streamHeaders });
 		}
 
-		const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
-		const writer = writable.getWriter();
-		this.clients.set(clientId, { clientId, outputBuffer: '', writer });
+		if (url.pathname === '/replay') {
+			const chatId = url.searchParams.get('chatId');
+			const replayId = url.searchParams.get('replayId');
 
-		void this.writeInitialPage(writer, chatId, clientId).catch(() => {
-			this.clients.delete(clientId);
-		});
+			if (!chatId || !replayId) {
+				return new Response('Missing chatId or replayId', { status: 400 });
+			}
 
-		request.signal.addEventListener('abort', () => {
-			this.clients.delete(clientId);
-			void writer.close().catch(() => undefined);
-		});
+			return this.startReplay(chatId, {
+				delayMs: parseReplayDelay(url.searchParams.get('delay')),
+				key: parseReplayKey(url.searchParams.get('key')),
+				replayId,
+				signal: request.signal,
+			});
+		}
 
-		return new Response(readable, { headers: streamHeaders });
+		if (url.pathname === '/replay/next') {
+			const advanced = await this.advanceReplay(url.searchParams.get('replayId') || '');
+			return new Response(null, {
+				headers: {
+					'Cache-Control': 'no-store',
+				},
+				status: advanced ? 204 : 410,
+			});
+		}
+
+		return new Response('Not found', { status: 404 });
 	}
 
 	async clearHistory(): Promise<void> {
@@ -146,6 +183,81 @@ export class FrontClaw extends DurableObject<AppEnv> {
 
 	async getHistory(limit = 100): Promise<ChatMessage[]> {
 		return this.readMessages(limit);
+	}
+
+	async startReplay(chatId: string, options: { delayMs: number; key: string | null; replayId: string; signal?: AbortSignal }): Promise<Response> {
+		const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+		const writer = writable.getWriter();
+		const blocks = replayBlocks(await this.readMessages(1000));
+
+		void (async () => {
+			try {
+				await writer.write(encoder.encode(renderReplayShellStart(chatId, options.key, options.replayId)));
+
+				if (options.key) {
+					if (blocks[0]) {
+						await writer.write(encoder.encode(injectReplayClientId(blocks[0].html, blocks[0].clientId)));
+					}
+
+					this.replays.set(options.replayId, {
+						blocks,
+						nextIndex: 1,
+						writer,
+					});
+
+					options.signal?.addEventListener('abort', () => {
+						this.replays.delete(options.replayId);
+						void writer.close().catch(() => undefined);
+					}, { once: true });
+					return;
+				}
+
+				for (let index = 0; index < blocks.length; index++) {
+					await writer.write(encoder.encode(injectReplayClientId(blocks[index].html, blocks[index].clientId)));
+
+					if (index < blocks.length - 1 && options.delayMs > 0) {
+						await sleep(options.delayMs);
+					}
+				}
+
+				await writer.write(encoder.encode('\n\t</body>\n</html>'));
+			} catch {
+				this.replays.delete(options.replayId);
+			} finally {
+				if (!options.key) {
+					await writer.close().catch(() => undefined);
+				}
+			}
+		})();
+
+		return new Response(readable, { headers: streamHeaders });
+	}
+
+	async advanceReplay(replayId: string): Promise<boolean> {
+		const replay = this.replays.get(replayId);
+
+		if (!replay) {
+			return false;
+		}
+
+		const block = replay.blocks[replay.nextIndex];
+
+		if (!block) {
+			this.replays.delete(replayId);
+			await replay.writer.write(encoder.encode('\n\t</body>\n</html>')).catch(() => undefined);
+			await replay.writer.close().catch(() => undefined);
+			return false;
+		}
+
+		try {
+			await replay.writer.write(encoder.encode(injectReplayClientId(block.html, block.clientId)));
+			replay.nextIndex += 1;
+			return true;
+		} catch {
+			this.replays.delete(replayId);
+			await replay.writer.close().catch(() => undefined);
+			return false;
+		}
 	}
 
 	private ensureSchema(): void {
@@ -406,8 +518,28 @@ export default {
 		}
 
 		if (request.method === 'GET' && route.kind === 'replay') {
-			const messages = await env.FRONT_CLAW.getByName(route.chatId).getHistory(1000);
-			return renderReplayPage(route.chatId, messages, parseReplayDelay(url.searchParams.get('delay')), request.signal);
+			const replayUrl = new URL('https://frontclaw.internal/replay');
+			replayUrl.searchParams.set('chatId', route.chatId);
+			replayUrl.searchParams.set('delay', String(parseReplayDelay(url.searchParams.get('delay'))));
+			replayUrl.searchParams.set('replayId', newReplayId());
+
+			const key = parseReplayKey(url.searchParams.get('key'));
+			if (key) {
+				replayUrl.searchParams.set('key', key);
+			}
+
+			return env.FRONT_CLAW.getByName(route.chatId).fetch(new Request(replayUrl.toString(), {
+				signal: request.signal,
+			}));
+		}
+
+		if (request.method === 'GET' && route.kind === 'replayNext') {
+			const replayUrl = new URL('https://frontclaw.internal/replay/next');
+			replayUrl.searchParams.set('replayId', url.searchParams.get('replayId') || '');
+
+			return env.FRONT_CLAW.getByName(route.chatId).fetch(new Request(replayUrl.toString(), {
+				signal: request.signal,
+			}));
 		}
 
 		if (request.method === 'POST' && route.kind === 'prompt') {
@@ -449,6 +581,7 @@ function parseRoute(
 	| { kind: 'debug'; chatId: string }
 	| { kind: 'debugClear'; chatId: string }
 	| { kind: 'replay'; chatId: string }
+	| { kind: 'replayNext'; chatId: string }
 	| { kind: 'prompt'; chatId: string }
 	| { kind: 'form'; chatId: string }
 	| { kind: 'unknown' } {
@@ -468,6 +601,10 @@ function parseRoute(
 
 	if (parts.length === 2 && isSafeId(parts[0]) && parts[1] === 'replay') {
 		return { kind: 'replay', chatId: parts[0] };
+	}
+
+	if (parts.length === 3 && isSafeId(parts[0]) && parts[1] === 'replay' && parts[2] === 'next') {
+		return { kind: 'replayNext', chatId: parts[0] };
 	}
 
 	if (parts.length === 3 && isSafeId(parts[0]) && parts[1] === 'debug' && parts[2] === 'clear') {
@@ -493,6 +630,10 @@ function newChatId(): string {
 	return crypto.randomUUID().slice(0, 8);
 }
 
+function newReplayId(): string {
+	return crypto.randomUUID();
+}
+
 function getFormString(form: FormData, name: string): string {
 	const value = form.get(name);
 	return typeof value === 'string' ? value : '';
@@ -508,41 +649,7 @@ function formDataToRecord(form: FormData): Record<string, string> {
 	return record;
 }
 
-function renderReplayPage(chatId: string, messages: ChatMessage[], delayMs: number, signal: AbortSignal): Response {
-	const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
-	const writer = writable.getWriter();
-	const blocks = replayBlocks(messages);
-
-	void (async () => {
-		try {
-			await writer.write(encoder.encode(renderReplayShellStart(chatId)));
-
-			for (let index = 0; index < blocks.length; index++) {
-				if (signal.aborted) {
-					break;
-				}
-
-				await writer.write(encoder.encode(injectReplayClientId(blocks[index].html, blocks[index].clientId)));
-
-				if (index < blocks.length - 1 && delayMs > 0) {
-					await sleep(delayMs, signal);
-				}
-			}
-
-			if (!signal.aborted) {
-				await writer.write(encoder.encode('\n\t</body>\n</html>'));
-			}
-		} catch {
-			// The viewer may close the replay stream before it completes.
-		} finally {
-			await writer.close().catch(() => undefined);
-		}
-	})();
-
-	return new Response(readable, { headers: streamHeaders });
-}
-
-function renderReplayShellStart(chatId: string): string {
+function renderReplayShellStart(chatId: string, key: string | null, replayId: string): string {
 	const body = injectReplayPageIds(appHtml, chatId, 'replay');
 
 	return `<!DOCTYPE html>
@@ -572,7 +679,49 @@ function renderReplayShellStart(chatId: string): string {
 
 			scrollToReplayBottom();
 		</script>
+		${key ? renderReplayKeyScript(chatId, key, replayId) : ''}
 `;
+}
+
+function renderReplayKeyScript(chatId: string, key: string, replayId: string): string {
+	const nextUrl = `/${chatId}/replay/next`;
+
+	return `<script>
+			(() => {
+				const forwardKey = ${JSON.stringify(key)};
+				const nextUrl = ${JSON.stringify(nextUrl)};
+				const replayId = ${JSON.stringify(replayId)};
+				let loading = false;
+				let finished = false;
+
+				const loadNext = async () => {
+					if (loading || finished) {
+						return;
+					}
+
+					loading = true;
+
+					try {
+						const response = await fetch(nextUrl + '?replayId=' + encodeURIComponent(replayId), {
+							cache: 'no-store'
+						});
+
+						if (response.status === 410) {
+							finished = true;
+						}
+					} finally {
+						loading = false;
+					}
+				};
+
+				document.addEventListener('keydown', (event) => {
+					if (event.key === forwardKey) {
+						event.preventDefault();
+						void loadNext();
+					}
+				});
+			})();
+		</script>`;
 }
 
 function replayBlocks(messages: ChatMessage[]): ReplayBlock[] {
@@ -619,22 +768,19 @@ function parseReplayDelay(value: string | null): number {
 	return Math.min(Math.max(parsed, 0), 60000);
 }
 
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-	return new Promise((resolve) => {
-		if (signal.aborted) {
-			resolve();
-			return;
-		}
+function parseReplayKey(value: string | null): string | null {
+	const key = value?.trim();
 
-		const timeout = setTimeout(resolve, ms);
-		signal.addEventListener(
-			'abort',
-			() => {
-				clearTimeout(timeout);
-				resolve();
-			},
-			{ once: true },
-		);
+	if (!key) {
+		return null;
+	}
+
+	return key.slice(0, 32);
+}
+
+function sleep(ms: number): Promise<void> {
+	return new Promise((resolve) => {
+		setTimeout(resolve, ms);
 	});
 }
 

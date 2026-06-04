@@ -7,9 +7,16 @@
 	"name": "frontclaw",
 	"main": "src/index.ts",
 	"compatibility_date": "2026-05-28",
+	"workers_dev": false,
+	"routes": [
+		{
+			"pattern": "v0.gotell.io",
+			"custom_domain": true,
+		},
+	],
 	"vars": {
 		//	"MODEL_PROVIDER": "gemini-direct",
-		//	"GEMINI_MODEL": "gemini-3.5-flash",
+		//  "GEMINI_MODEL": "gemini-3.5-flash",
 	},
 	"rules": [
 		{
